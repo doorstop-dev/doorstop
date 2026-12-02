@@ -26,6 +26,7 @@ from doorstop.core.base import (
     auto_save,
     delete_document,
     edit_document,
+    load_doc_attributes,
 )
 from doorstop.core.item import Item
 from doorstop.core.types import UID, Level, Prefix
@@ -68,6 +69,7 @@ class Document(BaseValidatable, BaseFileObject):  # pylint: disable=R0902
         # Set default values
         self._attribute_defaults = None
         self._attribute_publish = None
+        self._attributes_doc = None
         self._data["prefix"] = Document.DEFAULT_PREFIX
         self._data["sep"] = Document.DEFAULT_SEP
         self._data["digits"] = Document.DEFAULT_DIGITS  # type: ignore
@@ -205,14 +207,10 @@ class Document(BaseValidatable, BaseFileObject):  # pylint: disable=R0902
             try:
                 if key == "prefix":
                     self._data[key] = Prefix(value)
-                elif key == "sep":
-                    self._data[key] = value.strip()
-                elif key == "parent":
+                elif key in ("sep", "parent", "itemformat"):
                     self._data[key] = value.strip()
                 elif key == "digits":
                     self._data[key] = int(value)  # type: ignore
-                elif key == "itemformat":
-                    self._data[key] = value.strip()
                 else:
                     msg = "unexpected document setting '{}' in: {}".format(
                         key, self.config
@@ -230,11 +228,12 @@ class Document(BaseValidatable, BaseFileObject):  # pylint: disable=R0902
                 self._extended_reviewed = sorted(set(v for v in value))
             elif key == "publish":
                 self._attribute_publish = value
-            else:
+            elif key != "doc":  # 'doc' is read by load_doc_attributes() below
                 msg = "unexpected attributes configuration '{}' in: {}".format(
                     key, self.config
                 )
                 raise DoorstopError(msg)
+        self._attributes_doc = load_doc_attributes(attributes, self.config)
 
         self.extensions = data.get("extensions", {})
 
@@ -253,10 +252,7 @@ class Document(BaseValidatable, BaseFileObject):  # pylint: disable=R0902
         for key, value in self._data.items():
             if key == "prefix":
                 sets[key] = str(value)
-            elif key == "parent":
-                if value:
-                    sets[key] = value
-            else:
+            elif key != "parent" or value:
                 sets[key] = value
         data["settings"] = sets
         # Save the attributes
@@ -265,6 +261,8 @@ class Document(BaseValidatable, BaseFileObject):  # pylint: disable=R0902
             attributes["defaults"] = self._attribute_defaults
         if self._extended_reviewed:
             attributes["reviewed"] = self._extended_reviewed
+        if self._attributes_doc:
+            attributes["doc"] = self._attributes_doc
         if attributes:
             data["attributes"] = attributes
         # Dump the data to YAML
