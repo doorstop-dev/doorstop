@@ -7,7 +7,9 @@
 
 import logging
 import os
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 from unittest.mock import MagicMock, Mock, call, patch
 
@@ -216,6 +218,17 @@ class TestDocument(unittest.TestCase):
         self.document._file = YAML_INCLUDE_DEFAULTS
         self.document.load()
         self.assertEqual(self.document._attribute_defaults, {"text": "Some text"})
+
+    def test_load_include_as_utf8(self):
+        """Verify included files are read as UTF-8 on any system."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory, "defaults.yml")
+            path.write_text("defaults:\n  text: 要求 ✓\n", encoding="utf-8")
+            self.document._file = YAML_INCLUDE_DEFAULTS.replace(
+                "a/template.yml", path.as_posix()
+            )
+            self.document.load()
+        self.assertEqual(self.document._attribute_defaults, {"text": "要求 ✓"})
 
     def test_save_empty(self):
         """Verify saving calls write."""

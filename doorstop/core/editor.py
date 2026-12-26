@@ -55,14 +55,14 @@ def edit_tmp_content(title=None, original_content=None, tool=None):
     # Create a temporary file to edit the text
     tmp_fd, tmp_path = tempfile.mkstemp(prefix="{}_".format(title), text=True)
     os.close(tmp_fd)  # release the file descriptor because it is not needed
-    with open(tmp_path, "w") as tmp_f:
+    with open(tmp_path, "w", encoding="utf-8") as tmp_f:
         tmp_f.write(original_content)
 
     # Open the editor to edit the temporary file with the original text
     edit(tmp_path, tool=tool)
 
     # Read the edited text and remove the tmp file
-    with open(tmp_path, "r") as tmp_f:
+    with open(tmp_path, "r", encoding="utf-8") as tmp_f:
         edited_content = tmp_f.read()
     os.remove(tmp_path)
 
