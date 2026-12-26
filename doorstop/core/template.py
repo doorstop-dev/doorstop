@@ -154,7 +154,7 @@ def read_template_data(assets_dir, template):
         template_data_file = os.path.abspath(
             os.path.join(assets_dir, "..", "template", "%s.yml" % template)
         )
-        with open(template_data_file, "r") as f:
+        with open(template_data_file, "r", encoding="utf-8") as f:
             template_data = safe_load(f)
     except Exception as ex:
         msg = "Template data load '{}' failed: {}".format(template_data_file, ex)

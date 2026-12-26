@@ -181,7 +181,7 @@ class Document(BaseValidatable, BaseFileObject):  # pylint: disable=R0902
                 filename = os.path.join(dirname, str(self.construct_scalar(node)))
                 IncludeLoader.filenames.insert(0, filename)  # type: ignore
                 try:
-                    with open(filename, "r") as f:
+                    with open(filename, "r", encoding="utf-8") as f:
                         data = yaml.load(f, IncludeLoader)
                 except Exception as ex:
                     msg = "include in '{}' failed: {}".format(container, ex)
