@@ -403,4 +403,53 @@ class TestProcessLists(unittest.TestCase):
         _, _, line = self.publisher.process_lists("  - only item", "")
 
         self.assertEqual("</ul>", line)
-        self.assertFalse(self.publisher.list["found"]["itemize"])
+        self.assertEqual([], self.publisher.open_lists)
+
+    def _process(self, *lines):
+        """Process a whole text and return the published lines."""
+        result = []
+        for line, next_line in zip(lines, (*lines[1:], "")):
+            _, block, line = self.publisher.process_lists(line, next_line)
+            result.extend(block.splitlines())
+            result.append(line)
+        return result
+
+    def test_bullets_inside_a_numbered_list(self):
+        """Verify the numbered list continues after a nested bullet list."""
+        self.assertEqual(
+            [
+                "<ol>",
+                "<li>one</li>",
+                "<ul>",
+                "<li>a</li>",
+                "<li>b</li>",
+                "</ul>",
+                "<li>two</li>",
+                "</ol>",
+            ],
+            self._process("1. one", "   - a", "   - b", "2. two"),
+        )
+
+    def test_numbers_inside_a_bullet_list(self):
+        """Verify the lists are closed from the inside out at the end."""
+        self.assertEqual(
+            [
+                "<ul>",
+                "<li>one</li>",
+                "<ol>",
+                "<li>a</li>",
+                "<ul>",
+                "<li>deep</li>",
+                "</ul>",
+                "</ol>",
+                "</ul>",
+            ],
+            self._process("- one", "  1. a", "     - deep"),
+        )
+
+    def test_other_list_type_at_the_same_level(self):
+        """Verify a list ends when one of the other type follows it directly."""
+        self.assertEqual(
+            ["<ul>", "<li>a</li>", "</ul>", "<ol>", "<li>one</li>", "</ol>"],
+            self._process("- a", "1. one"),
+        )

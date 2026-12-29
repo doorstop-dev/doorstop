@@ -5,7 +5,7 @@
 import os
 from abc import ABCMeta, abstractmethod
 from re import compile as re_compile
-from typing import Any, Dict
+from typing import Any, Dict, List, Tuple
 
 from markdown import markdown
 
@@ -40,10 +40,8 @@ class BasePublisher(metaclass=ABCMeta):
         self.matrix = None
         # Define lists.
         self.list: Dict[str, Dict[str, Any]] = {}
-        self.list["depth"] = {"itemize": 0, "enumerate": 0}
-        self.list["indent"] = {"itemize": 0, "enumerate": 0}
-        self.list["base"] = {"itemize": 0, "enumerate": 0}
-        self.list["found"] = {"itemize": False, "enumerate": False}
+        # The lists that are open, outermost first: (list type, indentation).
+        self.open_lists: List[Tuple[str, int]] = []
         # Create regexps.
         self.list["regexp"] = {
             "itemize": re_compile(r"^\s*[\*+-]\s(.*)"),
@@ -237,79 +235,56 @@ class BasePublisher(metaclass=ABCMeta):
         # Don't process custom attributes.
         if "CUSTOM-ATTRIB" in line:
             return (False, "", line)
-        # Loop over both list types.
+        list_type = None
         for temp_type in ["itemize", "enumerate"]:
-            matches = self.list["regexp"][temp_type].findall(line)
-            if matches:
+            if self.list["regexp"][temp_type].match(line):
                 list_type = temp_type
                 # Cannot have both types on the same line.
                 break
-        block = []
-        no_paragraph = False
-        if matches:
+        block: List[str] = []
+        if list_type:
             indent = len(line) - len(line.lstrip())
-            if not self.list["found"][list_type]:
-                # The first item sets the list's base indentation.
-                self.list["base"][list_type] = indent
-            # Measure depth relative to the base so a list that starts indented
-            # behaves like one at column zero; otherwise the unwinding loops
-            # emit extra list ends (or never terminate). See #747.
-            indent = max(0, indent - self.list["base"][list_type])
-            if not self.list["found"][list_type]:
-                block.append(self.list["start"][list_type])
-                self.list["found"][list_type] = True
-                self.list["depth"][list_type] = indent
-            elif self.list["depth"][list_type] < indent:
-                block.append(self.list["start"][list_type])
-                if self.list["depth"][list_type] == 0:
-                    self.list["indent"][list_type] = indent
-                elif (
-                    self.list["depth"][list_type] + self.list["indent"][list_type]
-                    != indent
-                ):
-                    raise DoorstopError(
-                        "Cannot change indentation depth inside a list."
-                    )
-                self.list["depth"][list_type] = indent
-            elif self.list["depth"][list_type] > indent:
-                while self.list["depth"][list_type] > indent:
-                    block.append(self.list["end"][list_type])
-                    self.list["depth"][list_type] = (
-                        self.list["depth"][list_type] - self.list["indent"][list_type]
-                    )
-        # Check both list types.
-        for list_type in ["itemize", "enumerate"]:
-            if self.list["found"][list_type]:
-                no_paragraph = True
-                # Replace the list identifier.
-                line = (
-                    self.list["sub"][list_type].sub(
-                        self.list["start_item"][list_type], line
-                    )
-                    + self.list["end_item"][list_type]
-                )
-                # Look ahead - need empty line to end itemize!
-                block, line = self._check_for_list_end(
-                    line, next_line, block, list_type
-                )
-        if len(block) > 0:
-            return (no_paragraph, "\n".join(block), line)
-        else:
-            return (no_paragraph, "", line)
+            self._change_open_lists(list_type, indent, block)
+            # Replace the list identifier.
+            line = self.list["sub"][list_type].sub(
+                self.list["start_item"][list_type], line
+            )
+        no_paragraph = bool(self.open_lists)
+        if self.open_lists:
+            line += self.list["end_item"][self.open_lists[-1][0]]
+            # Look ahead - need empty line to end itemize!
+            if next_line == "" or next_line.startswith("<p>"):
+                block.append(line)
+                while len(self.open_lists) > 1:
+                    self._close_list(block)
+                line = self.list["end"][self.open_lists.pop()[0]]
+        return (no_paragraph, "\n".join(block), line)
 
-    def _check_for_list_end(self, line, next_line, block, list_type):
-        """Check if the list has ended."""
-        if next_line == "" or next_line.startswith("<p>"):
-            block.append(line)
-            while self.list["depth"][list_type] > 0:
-                block.append(self.list["end"][list_type])
-                self.list["depth"][list_type] = (
-                    self.list["depth"][list_type] - self.list["indent"][list_type]
-                )
-            line = self.list["end"][list_type]
-            self.list["found"][list_type] = False
-            self.list["depth"][list_type] = 0
-        return (block, line)
+    def _change_open_lists(self, list_type, indent, block):
+        """Open and close lists so that the innermost one fits the next item."""
+        if self.open_lists and indent > self.open_lists[-1][1]:
+            nested = self.open_lists[-2:]
+            if [kind for kind, _ in nested] == [list_type, list_type] and (
+                indent - nested[1][1] != nested[1][1] - nested[0][1]
+            ):
+                raise DoorstopError("Cannot change indentation depth inside a list.")
+        else:
+            # The outermost list stays open, even if its first item was indented
+            # more than this one. See #747.
+            while len(self.open_lists) > 1 and indent < self.open_lists[-1][1]:
+                self._close_list(block)
+            if self.open_lists:
+                if self.open_lists[-1][0] == list_type:
+                    return
+                # A list of the other type starts at the same level.
+                self._close_list(block)
+        block.append(self.list["start"][list_type])
+        self.open_lists.append((list_type, indent))
+
+    def _close_list(self, block):
+        """Close the innermost list."""
+        list_type, _ = self.open_lists.pop()
+        block.append(self.list["end"][list_type])
 
 
 def extract_prefix(document):

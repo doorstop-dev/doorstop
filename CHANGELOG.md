@@ -10,6 +10,7 @@
   - unchanged files are no longer rewritten,
   - child links are looked in publishing and in the traceability matrix
   - scripts can use the same index with `Tree.indexed_child_lookup()`
+- Fixed HTML and LaTeX publishing of numbered lists nested in bullet lists and the other way around.
 
 # 3.2 (2026-07-09)
 
