@@ -572,6 +572,38 @@ class TestPublisherModuleEnvironments(MockDataMixIn, unittest.TestCase):
         # Assert
         self.assertEqual(expected, result)
 
+    def test_mixed_nested_lists(self):
+        """Verify that a numbered list continues after a nested bullet list."""
+        # Setup
+        generated_data = (
+            r"text: |" + "\n"
+            r"  Steps:" + "\n"
+            r"  1. one" + "\n"
+            r"     - a" + "\n"
+            r"     - b" + "\n"
+            r"  2. two"
+        )
+        item = MockItemAndVCS(
+            "path/to/REQ-001.yml",
+            _file=generated_data,
+        )
+        expected = (
+            r"\section{REQ-001}\label{REQ-001}\zlabel{REQ-001}" + "\n\n"
+            r"Steps:" + "\n"
+            r"\begin{enumerateDeep}" + "\n"
+            r"\item one" + "\n"
+            r"\begin{itemizeDeep}" + "\n"
+            r"\item a" + "\n"
+            r"\item b" + "\n"
+            r"\end{itemizeDeep}" + "\n"
+            r"\item two" + "\n"
+            r"\end{enumerateDeep}" + "\n\n"
+        )
+        # Act
+        result = getLines(publisher.publish_lines(item, ".tex"))
+        # Assert
+        self.assertEqual(expected, result)
+
     def test_missing_changing_list_indentation(self):
         """Verify that a list throws an error if indentation is changed in the middle of the list."""
         # Setup
